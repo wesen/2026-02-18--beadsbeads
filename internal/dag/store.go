@@ -313,21 +313,22 @@ ON DUPLICATE KEY UPDATE last_heartbeat = NOW()`,
 }
 
 func (s *Store) tryClaim(ctx context.Context, agentID, taskID string) (bool, error) {
+	ready, err := s.isReadyForClaim(ctx, taskID)
+	if err != nil {
+		return false, err
+	}
+	if !ready {
+		return false, nil
+	}
+
 	update := fmt.Sprintf(`
-UPDATE tasks t
-SET t.status = 'in_progress',
-	t.claimed_by = %s,
-	t.updated_at = NOW()
-WHERE t.id = %s
-	AND t.status = 'pending'
-	AND t.claimed_by IS NULL
-	AND NOT EXISTS (
-		SELECT 1
-		FROM task_deps d
-		JOIN tasks p ON p.id = d.prereq_id
-		WHERE d.task_id = t.id
-			AND p.status <> 'done'
-	)`,
+UPDATE tasks
+SET status = 'in_progress',
+	claimed_by = %s,
+	updated_at = NOW()
+WHERE id = %s
+	AND status = 'pending'
+	AND claimed_by IS NULL`,
 		doltcli.QuoteLiteral(agentID),
 		doltcli.QuoteLiteral(taskID),
 	)
@@ -344,6 +345,30 @@ WHERE t.id = %s
 		return false, fmt.Errorf("%w: %s", ErrTaskNotFound, taskID)
 	}
 	return rows[1][0] == StatusInProgress && rows[1][1] == agentID, nil
+}
+
+func (s *Store) isReadyForClaim(ctx context.Context, taskID string) (bool, error) {
+	query := fmt.Sprintf(`
+SELECT t.id
+FROM tasks t
+WHERE t.id = %s
+	AND t.status = 'pending'
+	AND t.claimed_by IS NULL
+	AND NOT EXISTS (
+		SELECT 1
+		FROM task_deps d
+		JOIN tasks p ON p.id = d.prereq_id
+		WHERE d.task_id = t.id
+			AND p.status <> 'done'
+	)
+LIMIT 1`,
+		doltcli.QuoteLiteral(taskID),
+	)
+	rows, err := s.db.QueryCSV(ctx, query)
+	if err != nil {
+		return false, err
+	}
+	return len(rows) > 1, nil
 }
 
 func (s *Store) taskExists(ctx context.Context, id string) (bool, error) {

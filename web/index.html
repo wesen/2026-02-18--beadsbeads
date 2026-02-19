@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DAG Viewer</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="bg-shape bg-shape-a" aria-hidden="true"></div>
+    <div class="bg-shape bg-shape-b" aria-hidden="true"></div>
+
+    <main class="app-shell">
+      <header class="topbar panel">
+        <div>
+          <p class="eyebrow">dagctl</p>
+          <h1>DAG Viewer</h1>
+        </div>
+        <div class="controls">
+          <button id="refresh-btn" type="button">Refresh now</button>
+          <label class="toggle-row" for="auto-refresh">
+            <input id="auto-refresh" type="checkbox" checked />
+            Auto-refresh
+          </label>
+          <label class="interval-row" for="refresh-interval">
+            Every
+            <select id="refresh-interval">
+              <option value="3000">3s</option>
+              <option value="5000" selected>5s</option>
+              <option value="10000">10s</option>
+              <option value="30000">30s</option>
+            </select>
+          </label>
+        </div>
+      </header>
+
+      <section class="summary-grid">
+        <article class="panel card">
+          <h2>Total</h2>
+          <p id="count-total" class="card-value">0</p>
+        </article>
+        <article class="panel card">
+          <h2>Pending</h2>
+          <p id="count-pending" class="card-value">0</p>
+        </article>
+        <article class="panel card">
+          <h2>In Progress</h2>
+          <p id="count-in-progress" class="card-value">0</p>
+        </article>
+        <article class="panel card">
+          <h2>Done</h2>
+          <p id="count-done" class="card-value">0</p>
+        </article>
+        <article class="panel card">
+          <h2>Ready</h2>
+          <p id="count-ready" class="card-value">0</p>
+        </article>
+      </section>
+
+      <section class="status-row panel">
+        <p>
+          Last refresh:
+          <time id="last-refresh" datetime="">Never</time>
+        </p>
+        <p id="error-state" class="status-ok">No errors</p>
+      </section>
+
+      <section class="panel table-panel">
+        <div class="section-head">
+          <h2>Tasks</h2>
+          <p id="task-count-label">0 tasks</p>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Title</th>
+                <th>Status</th>
+                <th>Claimed By</th>
+                <th>Created</th>
+                <th>Updated</th>
+                <th>Ready</th>
+              </tr>
+            </thead>
+            <tbody id="tasks-body">
+              <tr>
+                <td colspan="7" class="empty-cell">No tasks available</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel table-panel">
+        <div class="section-head">
+          <h2>Dependencies</h2>
+          <p id="dep-count-label">0 dependencies</p>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Prerequisite Task</th>
+                <th>Dependent Task</th>
+              </tr>
+            </thead>
+            <tbody id="deps-body">
+              <tr>
+                <td colspan="2" class="empty-cell">No dependencies available</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

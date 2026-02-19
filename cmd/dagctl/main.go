@@ -40,6 +40,7 @@ func newRootCmd() *cobra.Command {
 			return makeStore().InitSchema(cmd.Context())
 		},
 	})
+	cmd.AddCommand(newServeCmd(makeStore))
 
 	taskCmd := &cobra.Command{
 		Use:   "task",
