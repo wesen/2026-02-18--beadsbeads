@@ -112,15 +112,67 @@ func newRootCmd() *cobra.Command {
 				fmt.Println(task.Status)
 			case "claimed_by":
 				fmt.Println(task.ClaimedBy)
+			case "revision":
+				fmt.Println(task.Revision)
 			default:
-				return fmt.Errorf("unsupported --field %q (use table|json|title|description|status|claimed_by)", showField)
+				return fmt.Errorf("unsupported --field %q (use table|json|title|description|status|claimed_by|revision)", showField)
 			}
 			return nil
 		},
 	}
 	taskShowCmd.Flags().StringVar(&showTaskID, "task", "", "Task ID")
-	taskShowCmd.Flags().StringVar(&showField, "field", "table", "Output field (table|json|title|description|status|claimed_by)")
+	taskShowCmd.Flags().StringVar(&showField, "field", "table", "Output field (table|json|title|description|status|claimed_by|revision)")
 	taskCmd.AddCommand(taskShowCmd)
+
+	taskLogCmd := &cobra.Command{
+		Use:   "log",
+		Short: "Task log operations",
+	}
+	taskCmd.AddCommand(taskLogCmd)
+
+	var taskLogTaskID, taskLogAgent, taskLogKind, taskLogMessage, taskLogMetadata, taskLogReason string
+	taskLogAddCmd := &cobra.Command{
+		Use:   "add",
+		Short: "Append a structured log entry to a task",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if strings.TrimSpace(taskLogTaskID) == "" {
+				return fmt.Errorf("--task is required")
+			}
+			if strings.TrimSpace(taskLogKind) == "" {
+				return fmt.Errorf("--kind is required")
+			}
+			if strings.TrimSpace(taskLogMessage) == "" {
+				return fmt.Errorf("--message is required")
+			}
+			return makeStore().AppendTaskLog(cmd.Context(), taskLogTaskID, taskLogAgent, taskLogKind, taskLogMessage, taskLogMetadata, taskLogReason)
+		},
+	}
+	taskLogAddCmd.Flags().StringVar(&taskLogTaskID, "task", "", "Task ID")
+	taskLogAddCmd.Flags().StringVar(&taskLogAgent, "agent", "", "Agent ID associated with this log")
+	taskLogAddCmd.Flags().StringVar(&taskLogKind, "kind", "", "Log kind/category")
+	taskLogAddCmd.Flags().StringVar(&taskLogMessage, "message", "", "Log message")
+	taskLogAddCmd.Flags().StringVar(&taskLogMetadata, "metadata", "", "Structured metadata (for example JSON)")
+	taskLogAddCmd.Flags().StringVar(&taskLogReason, "reason", "", "Optional reason")
+	taskLogCmd.AddCommand(taskLogAddCmd)
+
+	var taskLogListTaskID string
+	taskLogListCmd := &cobra.Command{
+		Use:   "list",
+		Short: "List logs for a task",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if strings.TrimSpace(taskLogListTaskID) == "" {
+				return fmt.Errorf("--task is required")
+			}
+			logs, err := makeStore().ListTaskLogs(cmd.Context(), taskLogListTaskID)
+			if err != nil {
+				return err
+			}
+			printTaskLogs(logs)
+			return nil
+		},
+	}
+	taskLogListCmd.Flags().StringVar(&taskLogListTaskID, "task", "", "Task ID")
+	taskLogCmd.AddCommand(taskLogListCmd)
 
 	depCmd := &cobra.Command{
 		Use:   "dep",
@@ -236,6 +288,80 @@ func newRootCmd() *cobra.Command {
 	releaseCmd.Flags().StringVar(&releaseTaskID, "task", "", "Task ID")
 	cmd.AddCommand(releaseCmd)
 
+	var resolveTaskID, resolveStatus, resolveClaimedBy, resolveReason string
+	resolveCmd := &cobra.Command{
+		Use:   "resolve",
+		Short: "Force-set task status/claim to resolve a conflict",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if strings.TrimSpace(resolveTaskID) == "" || strings.TrimSpace(resolveStatus) == "" || strings.TrimSpace(resolveReason) == "" {
+				return fmt.Errorf("--task, --status, and --reason are required")
+			}
+			task, err := makeStore().ResolveTaskConflict(cmd.Context(), resolveTaskID, resolveStatus, resolveClaimedBy, resolveReason)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("%s\t%d\n", task.ID, task.Revision)
+			return nil
+		},
+		Args: cobra.NoArgs,
+	}
+	resolveCmd.Flags().StringVar(&resolveTaskID, "task", "", "Task ID")
+	resolveCmd.Flags().StringVar(&resolveStatus, "status", "", "Target status (pending|in_progress|done)")
+	resolveCmd.Flags().StringVar(&resolveClaimedBy, "claim", "", "Claimed-by agent when --status=in_progress")
+	resolveCmd.Flags().StringVar(&resolveReason, "reason", "", "Reason note for the forced resolution")
+	cmd.AddCommand(resolveCmd)
+
+	vetoCmd := &cobra.Command{
+		Use:   "veto",
+		Short: "Manage worker-pool vetoes on tasks",
+	}
+	cmd.AddCommand(vetoCmd)
+
+	var vetoTaskID, vetoActor, vetoReason string
+	vetoAddCmd := &cobra.Command{
+		Use:   "add",
+		Short: "Add or update an active veto on a task",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if strings.TrimSpace(vetoTaskID) == "" || strings.TrimSpace(vetoActor) == "" || strings.TrimSpace(vetoReason) == "" {
+				return fmt.Errorf("--task, --actor, and --reason are required")
+			}
+			return makeStore().AddTaskVeto(cmd.Context(), vetoTaskID, vetoActor, vetoReason)
+		},
+	}
+	vetoAddCmd.Flags().StringVar(&vetoTaskID, "task", "", "Task ID")
+	vetoAddCmd.Flags().StringVar(&vetoActor, "actor", "", "Actor creating the veto")
+	vetoAddCmd.Flags().StringVar(&vetoReason, "reason", "", "Reason for veto")
+	vetoCmd.AddCommand(vetoAddCmd)
+
+	var vetoRemoveTaskID, vetoRemoveActor string
+	vetoRemoveCmd := &cobra.Command{
+		Use:   "remove",
+		Short: "Clear an active veto on a task",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if strings.TrimSpace(vetoRemoveTaskID) == "" || strings.TrimSpace(vetoRemoveActor) == "" {
+				return fmt.Errorf("--task and --actor are required")
+			}
+			return makeStore().RemoveTaskVeto(cmd.Context(), vetoRemoveTaskID, vetoRemoveActor)
+		},
+	}
+	vetoRemoveCmd.Flags().StringVar(&vetoRemoveTaskID, "task", "", "Task ID")
+	vetoRemoveCmd.Flags().StringVar(&vetoRemoveActor, "actor", "", "Actor clearing the veto")
+	vetoCmd.AddCommand(vetoRemoveCmd)
+
+	vetoListCmd := &cobra.Command{
+		Use:   "list",
+		Short: "List active vetoes",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			vetoes, err := makeStore().ListActiveVetoes(cmd.Context())
+			if err != nil {
+				return err
+			}
+			printVetoes(vetoes)
+			return nil
+		},
+	}
+	vetoCmd.AddCommand(vetoListCmd)
+
 	var heartbeatAgentID string
 	heartbeatCmd := &cobra.Command{
 		Use:   "heartbeat",
@@ -261,9 +387,9 @@ func printTasks(tasks []dag.Task) {
 		return
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "ID\tTITLE\tSTATUS\tCLAIMED_BY\tCREATED_AT")
+	_, _ = fmt.Fprintln(w, "ID\tTITLE\tSTATUS\tCLAIMED_BY\tREVISION\tCREATED_AT")
 	for _, t := range tasks {
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", t.ID, t.Title, t.Status, t.ClaimedBy, t.CreatedAt)
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d\t%s\n", t.ID, t.Title, t.Status, t.ClaimedBy, t.Revision, t.CreatedAt)
 	}
 	_ = w.Flush()
 }
@@ -277,6 +403,32 @@ func printDeps(deps []dag.Dep) {
 	_, _ = fmt.Fprintln(w, "PREREQ_ID\tTASK_ID")
 	for _, d := range deps {
 		_, _ = fmt.Fprintf(w, "%s\t%s\n", d.PrereqID, d.TaskID)
+	}
+	_ = w.Flush()
+}
+
+func printTaskLogs(logs []dag.TaskLog) {
+	if len(logs) == 0 {
+		fmt.Println("no task logs")
+		return
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
+	_, _ = fmt.Fprintln(w, "TIMESTAMP\tTASK_ID\tAGENT\tKIND\tMESSAGE\tMETADATA\tREASON")
+	for _, l := range logs {
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", l.Timestamp, l.TaskID, l.Agent, l.Kind, l.Message, l.Metadata, l.Reason)
+	}
+	_ = w.Flush()
+}
+
+func printVetoes(vetoes []dag.TaskVeto) {
+	if len(vetoes) == 0 {
+		fmt.Println("no active vetoes")
+		return
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
+	_, _ = fmt.Fprintln(w, "TASK_ID\tACTOR\tREASON\tCREATED_AT")
+	for _, v := range vetoes {
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", v.TaskID, v.Actor, v.Reason, v.CreatedAt)
 	}
 	_ = w.Flush()
 }

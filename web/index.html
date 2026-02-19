@@ -72,6 +72,34 @@
       </section>
 
       <section id="view-overview" class="view-panel">
+        <section class="panel create-task-panel" aria-labelledby="create-task-heading">
+          <div class="section-head">
+            <h2 id="create-task-heading">Create Task</h2>
+            <p>Add a task to the DAG</p>
+          </div>
+          <form id="create-task-form" class="create-task-form" novalidate>
+            <div class="create-task-field">
+              <label for="new-task-title">Title</label>
+              <input id="new-task-title" name="title" type="text" placeholder="Short task title" />
+              <p id="new-task-title-error" class="field-error" role="alert" hidden></p>
+            </div>
+            <div class="create-task-field">
+              <label for="new-task-description">Description</label>
+              <textarea
+                id="new-task-description"
+                name="description"
+                rows="3"
+                placeholder="Optional details"
+              ></textarea>
+              <p id="new-task-description-error" class="field-error" role="alert" hidden></p>
+            </div>
+            <div class="create-task-actions">
+              <button id="create-task-submit" type="submit">Create task</button>
+              <p id="create-task-status" class="form-status" aria-live="polite"></p>
+            </div>
+          </form>
+        </section>
+
         <section class="panel filter-toolbar" aria-label="Task filters">
           <div class="filter-field filter-field-search">
             <label for="filter-query">Search</label>
@@ -189,6 +217,9 @@
               <button id="graph-zoom-in" class="graph-control-btn" type="button">Zoom in</button>
               <button id="graph-zoom-out" class="graph-control-btn" type="button">Zoom out</button>
               <button id="graph-fit" class="graph-control-btn" type="button">Fit</button>
+            </div>
+            <div class="graph-controls" role="group" aria-label="Export controls">
+              <button id="graph-export-svg" class="graph-control-btn graph-export-btn" type="button">Download SVG</button>
             </div>
           </div>
           <div class="graph-wrap">

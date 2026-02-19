@@ -38,22 +38,92 @@ func newServeCmd(makeStore func() *dag.Store) *cobra.Command {
 			queryTimeout := 5 * time.Second
 
 			mux.HandleFunc("/api/tasks", func(w http.ResponseWriter, r *http.Request) {
+				switch r.Method {
+				case http.MethodGet:
+					ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+					defer cancel()
+
+					tasks, err := makeStore().ListTasks(ctx, "")
+					if err != nil {
+						log.Printf("serve /api/tasks failed: %v", err)
+						http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+						return
+					}
+
+					if err := writeJSON(w, tasks); err != nil {
+						log.Printf("serve /api/tasks write failed: %v", err)
+					}
+				case http.MethodPost:
+					var req createTaskRequest
+					if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+						http.Error(w, "invalid JSON body", http.StatusBadRequest)
+						return
+					}
+					req.Title = strings.TrimSpace(req.Title)
+					if req.Title == "" {
+						http.Error(w, "title is required", http.StatusBadRequest)
+						return
+					}
+
+					ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+					defer cancel()
+
+					taskID, err := makeStore().AddTask(ctx, req.Title, req.Description)
+					if err != nil {
+						log.Printf("serve POST /api/tasks failed: %v", err)
+						http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+						return
+					}
+
+					task, err := makeStore().GetTask(ctx, taskID)
+					if err != nil {
+						log.Printf("serve POST /api/tasks fetch failed: %v", err)
+						http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+						return
+					}
+
+					w.WriteHeader(http.StatusCreated)
+					if err := writeJSON(w, task); err != nil {
+						log.Printf("serve POST /api/tasks write failed: %v", err)
+					}
+				default:
+					w.Header().Set("Allow", http.MethodGet+", "+http.MethodPost)
+					http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+				}
+			})
+
+			mux.HandleFunc("/api/tasks/", func(w http.ResponseWriter, r *http.Request) {
 				if !requireGET(w, r) {
+					return
+				}
+
+				taskID, ok := parseTaskLogsPath(r.URL.Path)
+				if !ok {
+					http.NotFound(w, r)
+					return
+				}
+				if strings.TrimSpace(taskID) == "" {
+					http.Error(w, "task id is required", http.StatusBadRequest)
 					return
 				}
 
 				ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 				defer cancel()
 
-				tasks, err := makeStore().ListTasks(ctx, "")
+				logs, err := makeStore().ListTaskLogs(ctx, taskID)
 				if err != nil {
-					log.Printf("serve /api/tasks failed: %v", err)
-					http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+					switch {
+					case errors.Is(err, dag.ErrTaskNotFound):
+						http.Error(w, err.Error(), http.StatusNotFound)
+					default:
+						log.Printf("serve /api/tasks/{task}/logs failed: %v", err)
+						http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+					}
 					return
 				}
 
-				if err := writeJSON(w, tasks); err != nil {
-					log.Printf("serve /api/tasks write failed: %v", err)
+				if err := writeJSON(w, logs); err != nil {
+					log.Printf("serve /api/tasks/{task}/logs write failed: %v", err)
 				}
 			})
 
@@ -117,6 +187,110 @@ func newServeCmd(makeStore func() *dag.Store) *cobra.Command {
 				}
 			})
 
+			mux.HandleFunc("/api/tasks/resolve", func(w http.ResponseWriter, r *http.Request) {
+				if !requireMethod(w, r, http.MethodPost) {
+					return
+				}
+
+				var req resolveTaskRequest
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+					http.Error(w, "invalid JSON body", http.StatusBadRequest)
+					return
+				}
+
+				ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+				defer cancel()
+
+				task, err := makeStore().ResolveTaskConflict(ctx, req.TaskID, req.Status, req.ClaimedBy, req.Reason)
+				if err != nil {
+					switch {
+					case errors.Is(err, dag.ErrTaskNotFound):
+						http.Error(w, err.Error(), http.StatusNotFound)
+					case errors.Is(err, dag.ErrBadStatus):
+						http.Error(w, err.Error(), http.StatusBadRequest)
+					case errors.Is(err, dag.ErrResolveTaskID), errors.Is(err, dag.ErrResolveReason), errors.Is(err, dag.ErrResolveClaim):
+						http.Error(w, err.Error(), http.StatusBadRequest)
+					case errors.Is(err, dag.ErrTaskConflict):
+						http.Error(w, err.Error(), http.StatusConflict)
+					default:
+						log.Printf("serve /api/tasks/resolve failed: %v", err)
+						http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+					}
+					return
+				}
+
+				if err := writeJSON(w, task); err != nil {
+					log.Printf("serve /api/tasks/resolve write failed: %v", err)
+				}
+			})
+
+			mux.HandleFunc("/api/vetoes", func(w http.ResponseWriter, r *http.Request) {
+				switch r.Method {
+				case http.MethodGet:
+					ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+					defer cancel()
+
+					vetoes, err := makeStore().ListActiveVetoes(ctx)
+					if err != nil {
+						log.Printf("serve /api/vetoes failed: %v", err)
+						http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+						return
+					}
+					if err := writeJSON(w, vetoes); err != nil {
+						log.Printf("serve /api/vetoes write failed: %v", err)
+					}
+				case http.MethodPost:
+					var req vetoTaskRequest
+					if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+						http.Error(w, "invalid JSON body", http.StatusBadRequest)
+						return
+					}
+
+					ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+					defer cancel()
+					if err := makeStore().AddTaskVeto(ctx, req.TaskID, req.Actor, req.Reason); err != nil {
+						switch {
+						case errors.Is(err, dag.ErrTaskNotFound):
+							http.Error(w, err.Error(), http.StatusNotFound)
+						default:
+							log.Printf("serve POST /api/vetoes failed: %v", err)
+							http.Error(w, err.Error(), http.StatusBadRequest)
+						}
+						return
+					}
+					w.WriteHeader(http.StatusCreated)
+				default:
+					w.Header().Set("Allow", http.MethodGet+", "+http.MethodPost)
+					http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+				}
+			})
+
+			mux.HandleFunc("/api/vetoes/", func(w http.ResponseWriter, r *http.Request) {
+				if !requireMethod(w, r, http.MethodDelete) {
+					return
+				}
+
+				taskID, ok := parseVetoPath(r.URL.Path)
+				if !ok {
+					http.NotFound(w, r)
+					return
+				}
+				actor := strings.TrimSpace(r.URL.Query().Get("actor"))
+				if actor == "" {
+					http.Error(w, "actor query parameter is required", http.StatusBadRequest)
+					return
+				}
+
+				ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+				defer cancel()
+				if err := makeStore().RemoveTaskVeto(ctx, taskID, actor); err != nil {
+					log.Printf("serve DELETE /api/vetoes failed: %v", err)
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+				w.WriteHeader(http.StatusNoContent)
+			})
+
 			mux.Handle("/", newSPAHandler(staticDir))
 
 			server := &http.Server{
@@ -144,12 +318,34 @@ func newServeCmd(makeStore func() *dag.Store) *cobra.Command {
 }
 
 func requireGET(w http.ResponseWriter, r *http.Request) bool {
-	if r.Method == http.MethodGet {
+	return requireMethod(w, r, http.MethodGet)
+}
+
+func requireMethod(w http.ResponseWriter, r *http.Request, expected string) bool {
+	if r.Method == expected {
 		return true
 	}
-	w.Header().Set("Allow", http.MethodGet)
+	w.Header().Set("Allow", expected)
 	http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 	return false
+}
+
+type resolveTaskRequest struct {
+	TaskID    string `json:"task_id"`
+	Status    string `json:"status"`
+	ClaimedBy string `json:"claimed_by"`
+	Reason    string `json:"reason"`
+}
+
+type createTaskRequest struct {
+	Title       string `json:"title"`
+	Description string `json:"description"`
+}
+
+type vetoTaskRequest struct {
+	TaskID string `json:"task_id"`
+	Actor  string `json:"actor"`
+	Reason string `json:"reason"`
 }
 
 func writeJSON(w http.ResponseWriter, v any) error {
@@ -206,4 +402,25 @@ func staticPathExists(staticFS fs.FS, requestPath string) bool {
 
 	_, err = fs.Stat(staticFS, path.Join(name, "index.html"))
 	return err == nil
+}
+
+func parseTaskLogsPath(requestPath string) (string, bool) {
+	trimmed := strings.TrimPrefix(requestPath, "/api/tasks/")
+	parts := strings.Split(strings.Trim(trimmed, "/"), "/")
+	if len(parts) != 2 {
+		return "", false
+	}
+	if parts[0] == "" || parts[1] != "logs" {
+		return "", false
+	}
+	return parts[0], true
+}
+
+func parseVetoPath(requestPath string) (string, bool) {
+	trimmed := strings.TrimPrefix(requestPath, "/api/vetoes/")
+	taskID := strings.Trim(trimmed, "/")
+	if taskID == "" || strings.Contains(taskID, "/") {
+		return "", false
+	}
+	return taskID, true
 }

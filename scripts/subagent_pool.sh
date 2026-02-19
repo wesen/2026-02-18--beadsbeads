@@ -110,12 +110,18 @@ worker_loop() {
   while true; do
     "$DAGCTL_BIN" --repo "$repo" heartbeat --agent "$agent" >/dev/null 2>&1 || true
 
-    local task_id
-    if ! task_id="$("$DAGCTL_BIN" --repo "$repo" claim --agent "$agent" 2>/dev/null)"; then
+    local task_id claim_output
+    claim_output="$("$DAGCTL_BIN" --repo "$repo" claim --agent "$agent" 2>&1)" || {
+      local claim_err
+      claim_err="$(printf "%s" "$claim_output" | tail -n 1)"
+      if printf "%s" "$claim_output" | rg -qi "veto|vetoed"; then
+        echo "[$(date -Iseconds)] $agent veto-skip: $claim_err"
+      fi
       sleep "$poll"
       continue
-    fi
-    task_id="$(printf "%s" "$task_id" | tail -n 1 | tr -d '\r')"
+    }
+
+    task_id="$(printf "%s" "$claim_output" | tail -n 1 | tr -d '\r')"
     if [[ -z "$task_id" ]]; then
       sleep "$poll"
       continue

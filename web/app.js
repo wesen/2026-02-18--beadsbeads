@@ -6,6 +6,26 @@
   const GRAPH_ZOOM_STEP = 1.2;
   const GRAPH_ZOOM_MIN = 0.6;
   const GRAPH_ZOOM_MAX = 3.5;
+  const GRAPH_EXPORT_STYLES = `
+.graph-empty { fill: #5b6d6a; font-size: 14px; }
+.graph-edge { fill: none; stroke: #91a8a4; stroke-width: 1.5; }
+.graph-arrow { fill: #91a8a4; }
+.graph-node { fill: #ffffff; stroke: #cfdad7; stroke-width: 1.25; }
+.graph-node.pending { fill: #fff8ed; stroke: #e8c79e; }
+.graph-node.in-progress { fill: #edf4ff; stroke: #b7cdf8; }
+.graph-node.done { fill: #ebf7f3; stroke: #b4ddd2; }
+.graph-node-title {
+  fill: #102222;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: "Avenir Next", "Nunito Sans", "Segoe UI", sans-serif;
+}
+.graph-node-id {
+  fill: #647976;
+  font-size: 11px;
+  font-family: "Avenir Next", "Nunito Sans", "Segoe UI", sans-serif;
+}
+`;
 
   const state = {
     tasks: [],
@@ -28,6 +48,7 @@
       width: 640,
       height: 120,
     },
+    createTaskSubmitting: false,
   };
 
   const el = {
@@ -41,6 +62,13 @@
     countReady: document.getElementById("count-ready"),
     taskCountLabel: document.getElementById("task-count-label"),
     depCountLabel: document.getElementById("dep-count-label"),
+    createTaskForm: document.getElementById("create-task-form"),
+    createTaskTitle: document.getElementById("new-task-title"),
+    createTaskDescription: document.getElementById("new-task-description"),
+    createTaskTitleError: document.getElementById("new-task-title-error"),
+    createTaskDescriptionError: document.getElementById("new-task-description-error"),
+    createTaskStatus: document.getElementById("create-task-status"),
+    createTaskSubmit: document.getElementById("create-task-submit"),
     filterQuery: document.getElementById("filter-query"),
     filterStatus: document.getElementById("filter-status"),
     filterReadyOnly: document.getElementById("filter-ready-only"),
@@ -64,6 +92,7 @@
     graphZoomIn: document.getElementById("graph-zoom-in"),
     graphZoomOut: document.getElementById("graph-zoom-out"),
     graphFit: document.getElementById("graph-fit"),
+    graphExportSVG: document.getElementById("graph-export-svg"),
     graphWrap: document.querySelector(".graph-wrap"),
     graphSVG: document.getElementById("dag-graph"),
   };
@@ -96,9 +125,30 @@
     el.filterStatus.addEventListener("change", onFilterChange);
     el.filterReadyOnly.addEventListener("change", onFilterChange);
 
+    if (hasCreateTaskControls()) {
+      el.createTaskForm.addEventListener("submit", handleCreateTaskSubmit);
+      el.createTaskTitle.addEventListener("blur", validateCreateTaskTitle);
+      el.createTaskTitle.addEventListener("input", () => {
+        if (el.createTaskTitle.classList.contains("is-invalid")) {
+          validateCreateTaskTitle();
+        }
+        if (el.createTaskStatus.classList.contains("status-err")) {
+          setCreateTaskStatus("");
+        }
+      });
+      el.createTaskDescription.addEventListener("input", () => {
+        clearFieldError(el.createTaskDescription, el.createTaskDescriptionError);
+        if (el.createTaskStatus.classList.contains("status-err")) {
+          setCreateTaskStatus("");
+        }
+      });
+      syncCreateTaskSubmitState();
+    }
+
     el.graphZoomIn.addEventListener("click", zoomGraphIn);
     el.graphZoomOut.addEventListener("click", zoomGraphOut);
     el.graphFit.addEventListener("click", fitGraph);
+    el.graphExportSVG.addEventListener("click", downloadGraphSVG);
 
     window.addEventListener("hashchange", () => {
       setActiveView(parseViewFromHash(window.location.hash), { syncHash: false });
@@ -189,6 +239,149 @@
     } finally {
       setRefreshState();
     }
+  }
+
+  function hasCreateTaskControls() {
+    return Boolean(
+      el.createTaskForm &&
+        el.createTaskTitle &&
+        el.createTaskDescription &&
+        el.createTaskTitleError &&
+        el.createTaskDescriptionError &&
+        el.createTaskStatus &&
+        el.createTaskSubmit
+    );
+  }
+
+  async function handleCreateTaskSubmit(event) {
+    event.preventDefault();
+    if (!hasCreateTaskControls() || state.createTaskSubmitting) {
+      return;
+    }
+
+    const taskInput = validateCreateTaskForm();
+    if (!taskInput.valid) {
+      setCreateTaskStatus("Please fix the highlighted field.", "status-err");
+      return;
+    }
+
+    state.createTaskSubmitting = true;
+    syncCreateTaskSubmitState();
+    setCreateTaskStatus("Creating task...", "status-busy");
+
+    try {
+      const response = await fetch("/api/tasks", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          title: taskInput.title,
+          description: taskInput.description,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(await readErrorResponse(response, `POST /api/tasks returned ${response.status}`));
+      }
+
+      await response.json().catch(() => null);
+      el.createTaskForm.reset();
+      clearCreateTaskValidation();
+      setCreateTaskStatus("Task created.", "status-ok");
+      await refreshData();
+    } catch (err) {
+      setCreateTaskStatus(err instanceof Error ? err.message : "Unable to create task.", "status-err");
+    } finally {
+      state.createTaskSubmitting = false;
+      syncCreateTaskSubmitState();
+    }
+  }
+
+  function validateCreateTaskForm() {
+    const title = String(el.createTaskTitle.value || "").trim();
+    const description = String(el.createTaskDescription.value || "").trim();
+    const titleValid = validateCreateTaskTitle();
+    clearFieldError(el.createTaskDescription, el.createTaskDescriptionError);
+
+    return {
+      valid: titleValid,
+      title,
+      description,
+    };
+  }
+
+  function validateCreateTaskTitle() {
+    const title = String(el.createTaskTitle.value || "").trim();
+    if (!title) {
+      setFieldError(el.createTaskTitle, el.createTaskTitleError, "Title is required.");
+      return false;
+    }
+
+    clearFieldError(el.createTaskTitle, el.createTaskTitleError);
+    return true;
+  }
+
+  function clearCreateTaskValidation() {
+    clearFieldError(el.createTaskTitle, el.createTaskTitleError);
+    clearFieldError(el.createTaskDescription, el.createTaskDescriptionError);
+  }
+
+  function setFieldError(field, messageEl, message) {
+    if (!field || !messageEl) {
+      return;
+    }
+
+    field.classList.add("is-invalid");
+    field.setAttribute("aria-invalid", "true");
+    messageEl.hidden = false;
+    messageEl.textContent = message;
+  }
+
+  function clearFieldError(field, messageEl) {
+    if (!field || !messageEl) {
+      return;
+    }
+
+    field.classList.remove("is-invalid");
+    field.removeAttribute("aria-invalid");
+    messageEl.hidden = true;
+    messageEl.textContent = "";
+  }
+
+  function setCreateTaskStatus(message, level) {
+    if (!el.createTaskStatus) {
+      return;
+    }
+
+    el.createTaskStatus.textContent = message;
+    el.createTaskStatus.classList.remove("status-ok", "status-err", "status-busy");
+
+    if (level) {
+      el.createTaskStatus.classList.add(level);
+    }
+  }
+
+  function syncCreateTaskSubmitState() {
+    if (!el.createTaskSubmit) {
+      return;
+    }
+
+    el.createTaskSubmit.disabled = state.createTaskSubmitting;
+    el.createTaskSubmit.textContent = state.createTaskSubmitting ? "Creating..." : "Create task";
+  }
+
+  async function readErrorResponse(response, fallbackMessage) {
+    try {
+      const message = (await response.text()).trim();
+      if (message) {
+        return message;
+      }
+    } catch (err) {
+      // Ignore body parsing errors and use fallback.
+    }
+    return fallbackMessage;
   }
 
   function setRefreshState() {
@@ -511,6 +704,39 @@
     applyGraphZoom(true);
   }
 
+  function downloadGraphSVG() {
+    if (!el.graphSVG) {
+      return;
+    }
+
+    const svgClone = el.graphSVG.cloneNode(true);
+    const base = state.graphBaseViewBox;
+    const viewBox = el.graphSVG.getAttribute("viewBox") || `${base.x} ${base.y} ${base.width} ${base.height}`;
+    const width = Math.max(1, Math.round(base.width || 640));
+    const height = Math.max(1, Math.round(base.height || 120));
+
+    svgClone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    svgClone.setAttribute("version", "1.1");
+    svgClone.setAttribute("viewBox", viewBox);
+    svgClone.setAttribute("width", String(width));
+    svgClone.setAttribute("height", String(height));
+
+    const styleNode = document.createElementNS("http://www.w3.org/2000/svg", "style");
+    styleNode.textContent = GRAPH_EXPORT_STYLES;
+    svgClone.insertBefore(styleNode, svgClone.firstChild);
+
+    const svgText = `<?xml version="1.0" encoding="UTF-8"?>\n${svgClone.outerHTML}`;
+    const blob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `dag-graph-${formatTimestampForFilename(new Date())}.svg`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
   function applyGraphZoom(resetScroll) {
     const base = state.graphBaseViewBox;
     if (!base || base.width <= 0 || base.height <= 0) {
@@ -542,6 +768,19 @@
       return `${total} ${noun}${total === 1 ? "" : "s"}`;
     }
     return `${filtered} of ${total} ${noun}${total === 1 ? "" : "s"}`;
+  }
+
+  function formatTimestampForFilename(date) {
+    const pad2 = (value) => String(value).padStart(2, "0");
+    return [
+      date.getFullYear(),
+      pad2(date.getMonth() + 1),
+      pad2(date.getDate()),
+      "-",
+      pad2(date.getHours()),
+      pad2(date.getMinutes()),
+      pad2(date.getSeconds()),
+    ].join("");
   }
 
   function parseViewFromHash(hash) {

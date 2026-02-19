@@ -106,7 +106,8 @@ h1 {
 
 button,
 select,
-input {
+input,
+textarea {
   font: inherit;
 }
 
@@ -123,6 +124,13 @@ button {
 button:hover {
   transform: translateY(-1px);
   box-shadow: 0 6px 16px rgba(15, 118, 110, 0.3);
+}
+
+button:disabled {
+  cursor: wait;
+  opacity: 0.72;
+  transform: none;
+  box-shadow: none;
 }
 
 .toggle-row,
@@ -150,6 +158,25 @@ input[type="search"] {
 }
 
 input[type="search"]::placeholder {
+  color: #8b9a97;
+}
+
+input[type="text"],
+textarea {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.45rem 0.6rem;
+  background: #fff;
+  color: var(--text);
+}
+
+textarea {
+  min-height: 5rem;
+  resize: vertical;
+}
+
+input[type="text"]::placeholder,
+textarea::placeholder {
   color: #8b9a97;
 }
 
@@ -197,6 +224,10 @@ input[type="search"]::placeholder {
   color: var(--err);
 }
 
+.status-busy {
+  color: var(--muted);
+}
+
 .table-panel {
   padding: 0.8rem 0.8rem 0.2rem;
 }
@@ -204,6 +235,55 @@ input[type="search"]::placeholder {
 .view-panel {
   display: grid;
   gap: 0.9rem;
+}
+
+.create-task-panel {
+  padding: 0.8rem;
+}
+
+.create-task-form {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.create-task-field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.create-task-field label {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.create-task-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem 0.8rem;
+  flex-wrap: wrap;
+}
+
+.field-error {
+  margin: 0;
+  min-height: 1rem;
+  font-size: 0.8rem;
+  color: var(--err);
+}
+
+.field-error[hidden] {
+  display: none;
+}
+
+.form-status {
+  margin: 0;
+  min-height: 1rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.is-invalid {
+  border-color: #cf6a5f;
+  box-shadow: 0 0 0 2px rgba(180, 35, 24, 0.14);
 }
 
 .filter-toolbar {
@@ -415,12 +495,21 @@ td {
 .graph-toolbar {
   margin-top: 0.45rem;
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
 }
 
 .graph-controls {
   display: inline-flex;
   gap: 0.4rem;
+}
+
+.graph-export-btn {
+  background: #e8f6f2;
+  border-color: #b4ddd2;
+  color: #0a665f;
 }
 
 .graph-control-btn {
@@ -592,6 +681,18 @@ td {
 
   .filter-toggle {
     padding-bottom: 0;
+  }
+
+  .create-task-actions {
+    align-items: stretch;
+  }
+
+  .create-task-actions button {
+    width: 100%;
+  }
+
+  .form-status {
+    width: 100%;
   }
 
   .graph-toolbar {
