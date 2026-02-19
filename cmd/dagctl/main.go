@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -83,6 +84,43 @@ func newRootCmd() *cobra.Command {
 	}
 	taskListCmd.Flags().StringVar(&status, "status", "", "Filter by status (pending|in_progress|done)")
 	taskCmd.AddCommand(taskListCmd)
+
+	var showTaskID, showField string
+	taskShowCmd := &cobra.Command{
+		Use:   "show",
+		Short: "Show a single task",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if strings.TrimSpace(showTaskID) == "" {
+				return fmt.Errorf("--task is required")
+			}
+			task, err := makeStore().GetTask(cmd.Context(), showTaskID)
+			if err != nil {
+				return err
+			}
+			switch strings.ToLower(strings.TrimSpace(showField)) {
+			case "", "table":
+				printTasks([]dag.Task{task})
+			case "json":
+				enc := json.NewEncoder(os.Stdout)
+				enc.SetIndent("", "  ")
+				return enc.Encode(task)
+			case "title":
+				fmt.Println(task.Title)
+			case "description":
+				fmt.Println(task.Description)
+			case "status":
+				fmt.Println(task.Status)
+			case "claimed_by":
+				fmt.Println(task.ClaimedBy)
+			default:
+				return fmt.Errorf("unsupported --field %q (use table|json|title|description|status|claimed_by)", showField)
+			}
+			return nil
+		},
+	}
+	taskShowCmd.Flags().StringVar(&showTaskID, "task", "", "Task ID")
+	taskShowCmd.Flags().StringVar(&showField, "field", "table", "Output field (table|json|title|description|status|claimed_by)")
+	taskCmd.AddCommand(taskShowCmd)
 
 	depCmd := &cobra.Command{
 		Use:   "dep",
@@ -181,6 +219,22 @@ func newRootCmd() *cobra.Command {
 	completeCmd.Flags().StringVar(&completeAgentID, "agent", "", "Agent ID")
 	completeCmd.Flags().StringVar(&completeTaskID, "task", "", "Task ID")
 	cmd.AddCommand(completeCmd)
+
+	var releaseAgentID, releaseTaskID string
+	releaseCmd := &cobra.Command{
+		Use:   "release",
+		Short: "Release an in-progress task back to pending",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if strings.TrimSpace(releaseAgentID) == "" || strings.TrimSpace(releaseTaskID) == "" {
+				return fmt.Errorf("--agent and --task are required")
+			}
+			return makeStore().ReleaseTask(cmd.Context(), releaseAgentID, releaseTaskID)
+		},
+		Args: cobra.NoArgs,
+	}
+	releaseCmd.Flags().StringVar(&releaseAgentID, "agent", "", "Agent ID")
+	releaseCmd.Flags().StringVar(&releaseTaskID, "task", "", "Task ID")
+	cmd.AddCommand(releaseCmd)
 
 	var heartbeatAgentID string
 	heartbeatCmd := &cobra.Command{

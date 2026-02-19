@@ -141,6 +141,18 @@ select {
   color: var(--text);
 }
 
+input[type="search"] {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.45rem 0.6rem;
+  background: #fff;
+  color: var(--text);
+}
+
+input[type="search"]::placeholder {
+  color: #8b9a97;
+}
+
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -187,6 +199,66 @@ select {
 
 .table-panel {
   padding: 0.8rem 0.8rem 0.2rem;
+}
+
+.view-panel {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.filter-toolbar {
+  padding: 0.8rem;
+  display: grid;
+  grid-template-columns: minmax(16rem, 2fr) minmax(10rem, 1fr) auto;
+  gap: 0.7rem 0.8rem;
+  align-items: end;
+}
+
+.filter-field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.filter-field label {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.filter-field-search input,
+.filter-field select {
+  width: 100%;
+}
+
+.filter-toggle {
+  padding-bottom: 0.4rem;
+  white-space: nowrap;
+}
+
+.view-tabs {
+  display: flex;
+  gap: 0.45rem;
+  padding: 0.45rem;
+  overflow-x: auto;
+}
+
+.view-tab {
+  background: #f8fbfb;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  box-shadow: none;
+  transform: none;
+}
+
+.view-tab:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: #8bc2bb;
+}
+
+.view-tab.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
 }
 
 .section-head {
@@ -281,6 +353,192 @@ td {
   padding: 1rem;
 }
 
+.kanban-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.kanban-col {
+  padding: 0.8rem;
+}
+
+.kanban-list {
+  display: grid;
+  gap: 0.6rem;
+  min-height: 5rem;
+}
+
+.kanban-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  padding: 0.6rem 0.65rem;
+}
+
+.kanban-title {
+  margin: 0 0 0.3rem;
+  font-weight: 600;
+}
+
+.kanban-id {
+  margin: 0;
+  color: var(--muted);
+}
+
+.kanban-tags {
+  margin-top: 0.45rem;
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.kanban-chip {
+  border-radius: 999px;
+  border: 1px solid #c8e3de;
+  color: var(--ok);
+  background: #ecf8f5;
+  font-size: 0.72rem;
+  padding: 0.08rem 0.48rem;
+}
+
+.kanban-meta {
+  margin: 0.38rem 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.graph-panel {
+  padding: 0.8rem;
+}
+
+.graph-toolbar {
+  margin-top: 0.45rem;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.graph-controls {
+  display: inline-flex;
+  gap: 0.4rem;
+}
+
+.graph-control-btn {
+  background: #fbfdfd;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.graph-control-btn:hover {
+  border-color: #9fcac3;
+  color: var(--accent);
+  box-shadow: none;
+}
+
+.graph-wrap {
+  margin-top: 0.3rem;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, #f9fbfb, #f3f8f7);
+}
+
+#dag-graph {
+  width: 100%;
+  min-height: 20rem;
+}
+
+.graph-empty {
+  fill: var(--muted);
+  font-size: 14px;
+}
+
+.graph-edge {
+  fill: none;
+  stroke: #91a8a4;
+  stroke-width: 1.5;
+}
+
+.graph-arrow {
+  fill: #91a8a4;
+}
+
+.graph-node {
+  fill: #ffffff;
+  stroke: #cfdad7;
+  stroke-width: 1.25;
+}
+
+.graph-node.pending {
+  fill: #fff8ed;
+  stroke: #e8c79e;
+}
+
+.graph-node.in-progress {
+  fill: #edf4ff;
+  stroke: #b7cdf8;
+}
+
+.graph-node.done {
+  fill: #ebf7f3;
+  stroke: #b4ddd2;
+}
+
+.graph-node-title {
+  fill: #102222;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.graph-node-id {
+  fill: #647976;
+  font-size: 11px;
+}
+
+.graph-legend {
+  margin-top: 0.6rem;
+  display: flex;
+  gap: 0.4rem;
+}
+
+.legend-chip {
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 0.76rem;
+  padding: 0.1rem 0.5rem;
+}
+
+.legend-chip.pending {
+  background: #fff8ed;
+  border-color: #e8c79e;
+}
+
+.legend-chip.in-progress {
+  background: #edf4ff;
+  border-color: #b7cdf8;
+}
+
+.legend-chip.done {
+  background: #ebf7f3;
+  border-color: #b4ddd2;
+}
+
+.agents-panel {
+  padding-bottom: 0.8rem;
+}
+
+.agents-body {
+  border-top: 1px solid var(--line);
+  padding: 0.8rem 0.25rem 0.1rem;
+}
+
+.agents-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
 @keyframes rise {
   from {
     opacity: 0;
@@ -321,5 +579,26 @@ td {
   .status-row {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .kanban-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .filter-toolbar {
+    grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+
+  .filter-toggle {
+    padding-bottom: 0;
+  }
+
+  .graph-toolbar {
+    justify-content: flex-start;
+  }
+
+  .graph-controls {
+    flex-wrap: wrap;
   }
 }

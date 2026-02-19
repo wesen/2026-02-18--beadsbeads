@@ -65,53 +65,141 @@
         <p id="error-state" class="status-ok">No errors</p>
       </section>
 
-      <section class="panel table-panel">
-        <div class="section-head">
-          <h2>Tasks</h2>
-          <p id="task-count-label">0 tasks</p>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Title</th>
-                <th>Status</th>
-                <th>Claimed By</th>
-                <th>Created</th>
-                <th>Updated</th>
-                <th>Ready</th>
-              </tr>
-            </thead>
-            <tbody id="tasks-body">
-              <tr>
-                <td colspan="7" class="empty-cell">No tasks available</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+      <section class="panel view-tabs">
+        <button id="tab-overview" class="view-tab is-active" type="button" data-view-tab="overview">Overview</button>
+        <button id="tab-kanban" class="view-tab" type="button" data-view-tab="kanban">Kanban</button>
+        <button id="tab-graph" class="view-tab" type="button" data-view-tab="graph">Graph</button>
       </section>
 
-      <section class="panel table-panel">
-        <div class="section-head">
-          <h2>Dependencies</h2>
-          <p id="dep-count-label">0 dependencies</p>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Prerequisite Task</th>
-                <th>Dependent Task</th>
-              </tr>
-            </thead>
-            <tbody id="deps-body">
-              <tr>
-                <td colspan="2" class="empty-cell">No dependencies available</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+      <section id="view-overview" class="view-panel">
+        <section class="panel filter-toolbar" aria-label="Task filters">
+          <div class="filter-field filter-field-search">
+            <label for="filter-query">Search</label>
+            <input id="filter-query" type="search" placeholder="Title or task ID" />
+          </div>
+          <div class="filter-field">
+            <label for="filter-status">Status</label>
+            <select id="filter-status">
+              <option value="all" selected>All</option>
+              <option value="pending">Pending</option>
+              <option value="in_progress">In Progress</option>
+              <option value="done">Done</option>
+            </select>
+          </div>
+          <label class="toggle-row filter-toggle" for="filter-ready-only">
+            <input id="filter-ready-only" type="checkbox" />
+            Only ready
+          </label>
+        </section>
+
+        <section class="panel table-panel">
+          <div class="section-head">
+            <h2>Tasks</h2>
+            <p id="task-count-label">0 tasks</p>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Title</th>
+                  <th>Status</th>
+                  <th>Claimed By</th>
+                  <th>Created</th>
+                  <th>Updated</th>
+                  <th>Ready</th>
+                </tr>
+              </thead>
+              <tbody id="tasks-body">
+                <tr>
+                  <td colspan="7" class="empty-cell">No tasks available</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel table-panel">
+          <div class="section-head">
+            <h2>Dependencies</h2>
+            <p id="dep-count-label">0 dependencies</p>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Prerequisite Task</th>
+                  <th>Dependent Task</th>
+                </tr>
+              </thead>
+              <tbody id="deps-body">
+                <tr>
+                  <td colspan="2" class="empty-cell">No dependencies available</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel table-panel agents-panel">
+          <div class="section-head">
+            <h2>Agents</h2>
+            <p id="agents-count">0 agents</p>
+          </div>
+          <div id="agents-body" class="agents-body">
+            <p class="agents-empty">No agent summary available</p>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-kanban" class="view-panel" hidden>
+        <section class="kanban-grid">
+          <article class="panel kanban-col">
+            <div class="section-head">
+              <h2>Pending</h2>
+              <p id="kanban-pending-count">0</p>
+            </div>
+            <div id="kanban-pending" class="kanban-list"></div>
+          </article>
+          <article class="panel kanban-col">
+            <div class="section-head">
+              <h2>In Progress</h2>
+              <p id="kanban-in-progress-count">0</p>
+            </div>
+            <div id="kanban-in-progress" class="kanban-list"></div>
+          </article>
+          <article class="panel kanban-col">
+            <div class="section-head">
+              <h2>Done</h2>
+              <p id="kanban-done-count">0</p>
+            </div>
+            <div id="kanban-done" class="kanban-list"></div>
+          </article>
+        </section>
+      </section>
+
+      <section id="view-graph" class="view-panel" hidden>
+        <section class="panel graph-panel">
+          <div class="section-head">
+            <h2>Dependency Graph</h2>
+            <p id="graph-meta">0 nodes, 0 edges</p>
+          </div>
+          <div class="graph-toolbar" aria-label="Graph controls">
+            <div class="graph-controls" role="group" aria-label="Zoom controls">
+              <button id="graph-zoom-in" class="graph-control-btn" type="button">Zoom in</button>
+              <button id="graph-zoom-out" class="graph-control-btn" type="button">Zoom out</button>
+              <button id="graph-fit" class="graph-control-btn" type="button">Fit</button>
+            </div>
+          </div>
+          <div class="graph-wrap">
+            <svg id="dag-graph" role="img" aria-label="Task dependency graph"></svg>
+          </div>
+          <div class="graph-legend">
+            <span class="legend-chip pending">Pending</span>
+            <span class="legend-chip in-progress">In Progress</span>
+            <span class="legend-chip done">Done</span>
+          </div>
+        </section>
       </section>
     </main>
 

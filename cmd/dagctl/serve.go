@@ -97,6 +97,26 @@ func newServeCmd(makeStore func() *dag.Store) *cobra.Command {
 				}
 			})
 
+			mux.HandleFunc("/api/agents", func(w http.ResponseWriter, r *http.Request) {
+				if !requireGET(w, r) {
+					return
+				}
+
+				ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+				defer cancel()
+
+				agents, err := makeStore().ListAgents(ctx)
+				if err != nil {
+					log.Printf("serve /api/agents failed: %v", err)
+					http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+					return
+				}
+
+				if err := writeJSON(w, agents); err != nil {
+					log.Printf("serve /api/agents write failed: %v", err)
+				}
+			})
+
 			mux.Handle("/", newSPAHandler(staticDir))
 
 			server := &http.Server{

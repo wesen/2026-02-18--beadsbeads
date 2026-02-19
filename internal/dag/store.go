@@ -40,6 +40,11 @@ type Dep struct {
 	TaskID   string
 }
 
+type Agent struct {
+	ID            string
+	LastHeartbeat string
+}
+
 type Store struct {
 	db *doltcli.Client
 }
@@ -132,6 +137,26 @@ func (s *Store) ListTasks(ctx context.Context, status string) ([]Task, error) {
 		})
 	}
 	return tasks, nil
+}
+
+func (s *Store) GetTask(ctx context.Context, taskID string) (Task, error) {
+	query := "SELECT id, title, COALESCE(description, ''), status, COALESCE(claimed_by, ''), CAST(created_at AS CHAR), CAST(updated_at AS CHAR) FROM tasks WHERE id = " + doltcli.QuoteLiteral(taskID) + " LIMIT 1"
+	rows, err := s.db.QueryCSV(ctx, query)
+	if err != nil {
+		return Task{}, err
+	}
+	if len(rows) <= 1 || len(rows[1]) < 7 {
+		return Task{}, fmt.Errorf("%w: %s", ErrTaskNotFound, taskID)
+	}
+	return Task{
+		ID:          rows[1][0],
+		Title:       rows[1][1],
+		Description: rows[1][2],
+		Status:      rows[1][3],
+		ClaimedBy:   rows[1][4],
+		CreatedAt:   rows[1][5],
+		UpdatedAt:   rows[1][6],
+	}, nil
 }
 
 func (s *Store) AddDependency(ctx context.Context, taskID, prereqID string) error {
@@ -302,6 +327,35 @@ WHERE id = %s
 	return nil
 }
 
+func (s *Store) ReleaseTask(ctx context.Context, agentID, taskID string) error {
+	query := fmt.Sprintf(`
+UPDATE tasks
+SET status = 'pending',
+	claimed_by = NULL,
+	updated_at = NOW()
+WHERE id = %s
+	AND status = 'in_progress'
+	AND claimed_by = %s`,
+		doltcli.QuoteLiteral(taskID),
+		doltcli.QuoteLiteral(agentID),
+	)
+	if err := s.db.Exec(ctx, query); err != nil {
+		return err
+	}
+
+	rows, err := s.db.QueryCSV(ctx, "SELECT status FROM tasks WHERE id = "+doltcli.QuoteLiteral(taskID))
+	if err != nil {
+		return err
+	}
+	if len(rows) <= 1 || len(rows[1]) < 1 {
+		return fmt.Errorf("%w: %s", ErrTaskNotFound, taskID)
+	}
+	if rows[1][0] != StatusPending {
+		return ErrCompleteAuth
+	}
+	return nil
+}
+
 func (s *Store) HeartbeatAgent(ctx context.Context, agentID string) error {
 	query := fmt.Sprintf(`
 INSERT INTO agents(id, last_heartbeat)
@@ -310,6 +364,32 @@ ON DUPLICATE KEY UPDATE last_heartbeat = NOW()`,
 		doltcli.QuoteLiteral(agentID),
 	)
 	return s.db.Exec(ctx, query)
+}
+
+func (s *Store) ListAgents(ctx context.Context) ([]Agent, error) {
+	query := `SELECT id, CAST(last_heartbeat AS CHAR)
+FROM agents
+ORDER BY id`
+
+	rows, err := s.db.QueryCSV(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) <= 1 {
+		return []Agent{}, nil
+	}
+
+	out := make([]Agent, 0, len(rows)-1)
+	for i := 1; i < len(rows); i++ {
+		if len(rows[i]) < 2 {
+			continue
+		}
+		out = append(out, Agent{
+			ID:            rows[i][0],
+			LastHeartbeat: rows[i][1],
+		})
+	}
+	return out, nil
 }
 
 func (s *Store) tryClaim(ctx context.Context, agentID, taskID string) (bool, error) {
